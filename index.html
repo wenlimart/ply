@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ply — a work log that records how many tasks ran at once</title>
+<meta name="description" content="A stopwatch for parallel work. Every interval is recorded with its ply: how many tasks were running at the same time.">
+<meta name="theme-color" content="#15171b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ply">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  :root{
+    --bg:#15171b; --panel:#1d2026; --panel2:#23272e; --line:#2e333c;
+    --fg:#e6e8ec; --mut:#8a919d; --dim:#636a76;
+    --idle:#2e333c; --run:#d5503f; --done:#2f9e63; --accent:#6ea8fe;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{background:var(--bg)}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;
+    font-size:14px; line-height:1.5; min-height:100vh;
+    -webkit-text-size-adjust:100%;
+    padding:calc(18px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+  }
+  .wrap{max-width:720px;margin:0 auto}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:baseline;gap:9px;min-width:0}
+  h1{font-size:17px;font-weight:600;letter-spacing:.06em}
+  .tag{font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hmeta{text-align:right;flex:none;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1.5}
+  .lang{display:block;margin-top:3px}
+  .lang select{
+    background:var(--panel2);border:1px solid var(--line);color:var(--mut);
+    font-size:11px;font-family:inherit;border-radius:4px;padding:2px 5px;cursor:pointer;
+  }
+  .lang select:focus{outline:none;border-color:var(--accent);color:var(--fg)}
+  .addrow{display:flex;gap:8px;margin-bottom:14px}
+  input[type=text]{
+    flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);color:var(--fg);
+    padding:9px 11px;border-radius:6px;font-size:16px;font-family:inherit;
+  }
+  input[type=text]:focus{outline:none;border-color:var(--accent)}
+  input[type=text]::placeholder{color:var(--dim)}
+  button{font-family:inherit;font-size:13px;border:none;border-radius:6px;cursor:pointer;color:var(--fg)}
+  button:active{transform:translateY(1px)}
+  .add{background:var(--panel2);border:1px solid var(--line);padding:0 16px;white-space:nowrap}
+  .add:hover{background:#2b3038}
+  ul{list-style:none}
+  li{
+    display:flex;align-items:center;gap:12px;
+    background:var(--panel);border:1px solid var(--line);border-radius:7px;
+    padding:8px 10px;margin-bottom:7px;
+  }
+  li.running{border-color:#5a3029;background:#201b1a}
+  .toggle{
+    width:76px;padding:9px 0;text-align:center;font-weight:600;letter-spacing:.03em;
+    background:var(--idle);color:var(--mut);flex:none;
+  }
+  .toggle:hover{filter:brightness(1.18)}
+  .toggle.run{background:var(--run);color:#fff}
+  .toggle.done{background:var(--done);color:#fff}
+  .name{flex:1;min-width:0}
+  .name > div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .meta{font-size:11px;color:var(--dim);margin-top:1px}
+  .time{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums;font-size:15px;color:var(--fg);flex:none;
+  }
+  li:not(.running) .time{color:var(--mut)}
+  .del{background:none;color:var(--dim);padding:4px 7px;font-size:16px;flex:none;line-height:1}
+  .del:hover{color:var(--run)}
+  .empty{color:var(--dim);text-align:center;padding:26px 0;font-size:13px}
+  footer{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .total{flex:1;font-size:13px;color:var(--mut);white-space:nowrap}
+  .total b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;color:var(--fg);font-weight:600;margin-left:6px}
+  .act{background:var(--panel2);border:1px solid var(--line);padding:8px 14px}
+  .act:hover{background:#2b3038}
+  .act.primary{background:#2a4a7a;border-color:#35598f}
+  .act.primary:hover{background:#31568c}
+  .act.danger{color:var(--dim)}
+  .act.danger:hover{color:var(--run);border-color:#5a3029}
+  .act.armed{color:#fff;background:var(--run);border-color:var(--run)}
+  .mailpanel{display:none;margin-top:10px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:7px}
+  .mailpanel.open{display:block}
+  .mp-seg{display:flex;gap:4px;margin-bottom:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px}
+  .mp-seg button{flex:1;background:none;color:var(--dim);padding:6px 0;font-size:12px;border-radius:4px}
+  .mp-seg button:hover{color:var(--fg)}
+  .mp-seg button.on{background:var(--panel2);color:var(--fg)}
+  .mp-row{display:flex;gap:8px;margin-bottom:9px}
+  .mp-row:last-of-type{margin-bottom:0}
+  .mp-row .act{flex:1;text-align:center}
+  .mp-row .act[disabled]{opacity:.42;cursor:default}
+  .mp-row .act[disabled]:hover{background:var(--panel2)}
+  .mp-row .act.primary[disabled]:hover{background:#2a4a7a}
+  .mp-note{margin-top:10px;font-size:11px;color:var(--dim);line-height:1.6}
+  .extra{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+  .extra button{background:none;border:1px dashed var(--line);color:var(--mut);padding:7px 12px;font-size:12px}
+  .extra button:hover{color:var(--fg);border-color:var(--dim)}
+  .hint{margin-top:14px;font-size:11px;color:var(--dim);line-height:1.75}
+  .hint a{color:var(--mut)}
+  .toast{
+    position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(10px);
+    background:var(--done);color:#fff;padding:9px 18px;border-radius:20px;font-size:13px;
+    opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:9;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media (max-width:480px){
+    body{padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+    .tag{display:none}
+    li{gap:9px;padding:7px 8px}
+    .toggle{width:68px;padding:11px 0;font-size:12px}
+    .name > div:first-child{
+      white-space:normal;overflow:hidden;line-height:1.35;
+      display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    }
+    .time{font-size:14px}
+    .total{flex:0 0 100%;margin-bottom:4px}
+    footer .act{flex:1;padding:10px 8px;font-size:12px;text-align:center}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>ply</h1>
+      <span class="tag" id="tagline"></span>
+    </div>
+    <span class="hmeta">
+      <span id="today"></span>
+      <span class="lang">
+        <select id="lang" aria-label="Language">
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="zh">简体中文</option>
+          <option value="ko">한국어</option>
+        </select>
+      </span>
+    </span>
+  </header>
+
+  <div class="addrow">
+    <input type="text" id="newtask" autocomplete="off">
+    <button class="add" id="addbtn"></button>
+  </div>
+
+  <ul id="list"></ul>
+  <div class="empty" id="empty"></div>
+
+  <footer>
+    <span class="total"><span id="totallabel"></span><b id="total">0:00:00</b></span>
+    <button class="act danger" id="clearbtn"></button>
+    <button class="act" id="copybtn"></button>
+    <button class="act primary" id="mailbtn"></button>
+  </footer>
+
+  <div class="mailpanel" id="mailpanel">
+    <div class="mp-seg" id="mp-seg">
+      <button data-mode="gmail">Gmail</button>
+      <button data-mode="mailto" id="mp-client"></button>
+    </div>
+    <div class="mp-row">
+      <input type="text" id="mailto" autocomplete="off" inputmode="email">
+    </div>
+    <div class="mp-row">
+      <button class="act" id="mp-draft"></button>
+      <button class="act primary" id="mp-send"></button>
+      <button class="act" id="mp-cancel"></button>
+    </div>
+    <div class="mp-note" id="mp-note"></div>
+  </div>
+
+  <div class="extra">
+    <button id="exportbtn"></button>
+    <button id="importbtn"></button>
+    <input type="file" id="importfile" accept="application/json,.json" style="display:none">
+  </div>
+
+  <div class="hint" id="hint"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ------------------------------------------------------------------ *
+   * ply — a work log that records how many tasks ran at once.
+   * Every interval is stored with its ply: the number of tasks that were
+   * running when it began. Hours without that number cannot be compared.
+   * ------------------------------------------------------------------ */
+
+  var KEY='ply-tasks-v1', LKEY='ply-lang', MKEY='ply-mailto', CKEY='ply-mailclient';
+
+  var T={
+    en:{
+      tagline:'a work log that records how many tasks ran at once',
+      placeholder:'Task name (e.g. Steel / detailed design)',
+      add:'Add',
+      start:'Start', stop:'Stop', resume:'Resume',
+      empty:'Add a task to begin',
+      total:'Total',
+      clear:'Clear all', clearArm:'Really clear?', cleared:'Cleared',
+      copy:'Copy', copied:'Copied', copyFail:'Could not copy',
+      mail:'Mail', draft:'Draft', send:'Send', cancel:'Cancel',
+      client:'Mail app',
+      toPlaceholder:'Recipient (only for Send)',
+      noteGmail:'Opens the Gmail compose window in your browser. Gmail saves it as a draft the moment it opens. You press Send.',
+      noteClient:'Opens your default mail app. Nothing is sent from this page.',
+      exportBtn:'Export', importBtn:'Import',
+      exported:'Exported', imported:'Imported', importFail:'Could not read that file',
+      sessions:function(n){ return n+(n===1?' session':' sessions'); },
+      running:'running',
+      reportTitle:'Work log',
+      subtotal:'Subtotal', grand:'Total',
+      ply:function(n){ return n+'-ply'; },
+      legend:'ply = tasks running at the same time',
+      mailSubject:'Work log',
+      hint:'Press Start and the button turns red; press Stop and it turns green. Run several tasks at once — the ply, the number running at that moment, is recorded with each interval. A green task resumes where it left off and the time is added up. Everything is kept in this browser only; use Export and Import to move it between devices.'
+    },
+    ja:{
+      tagline:'n-ply の作業記録',
+      placeholder:'タスク名（例: 鉄 / 詳細設計）',
+      add:'追加',
+      start:'開始', stop:'終了', resume:'再開',
+      empty:'タスクを追加してください',
+      total:'合計',
+      clear:'全消去', clearArm:'本当に消す？', cleared:'消去しました',
+      copy:'コピー', copied:'コピーしました', copyFail:'コピーできませんでした',
+      mail:'メール', draft:'下書き', send:'送信', cancel:'キャンセル',
+      client:'メールソフト',
+      toPlaceholder:'宛先（送信を使うときだけ）',
+      noteGmail:'ブラウザでGmailの作成画面が開きます。開いた時点で下書きとして保存されます。送信を押すのはあなたです。',
+      noteClient:'お使いのメールソフトの作成画面が開きます。このページから送信されることはありません。',
+      exportBtn:'書き出し', importBtn:'読み込み',
+      exported:'書き出しました', imported:'読み込みました', importFail:'ファイルを読めませんでした',
+      sessions:function(n){ return n+'回'; },
+      running:'計測中',
+      reportTitle:'作業時間記録',
+      subtotal:'小計', grand:'合計',
+      ply:function(n){ return '並行'+n; },
+      legend:'',
+      mailSubject:'作業時間記録',
+      hint:'開始を押すと赤、終了を押すと緑。複数タスクを同時に走らせられます。そのとき何本走っていたか（ply）が、区間ごとに記録されます。緑のタスクは「再開」で続きを計測し、時間は合算されます。記録はこのブラウザの中だけに保存されます。端末間で移すときは書き出しと読み込みを使ってください。'
+    },
+    zh:{
+      tagline:'记录同时进行了几项任务的工时记录',
+      placeholder:'任务名称（例：钢铁 / 详细设计）',
+      add:'添加',
+      start:'开始', stop:'结束', resume:'继续',
+      empty:'请先添加任务',
+      total:'合计',
+      clear:'全部清除', clearArm:'确定清除？', cleared:'已清除',
+      copy:'复制', copied:'已复制', copyFail:'无法复制',
+      mail:'邮件', draft:'草稿', send:'发送', cancel:'取消',
+      client:'邮件客户端',
+      toPlaceholder:'收件人（仅用于发送）',
+      noteGmail:'将在浏览器中打开 Gmail 写信页面。打开时即保存为草稿。发送由您本人操作。',
+      noteClient:'将打开您的默认邮件客户端。本页面不会发送任何邮件。',
+      exportBtn:'导出', importBtn:'导入',
+      exported:'已导出', imported:'已导入', importFail:'无法读取该文件',
+      sessions:function(n){ return n+'次'; },
+      running:'计时中',
+      reportTitle:'工时记录',
+      subtotal:'小计', grand:'合计',
+      ply:function(n){ return '并行'+n; },
+      legend:'',
+      mailSubject:'工时记录',
+      hint:'按"开始"变红，按"结束"变绿。可以同时运行多个任务，开始时正在运行的任务数（并行数）会随每个区间一起记录。绿色任务按"继续"可接着计时，时间会累加。记录仅保存在本浏览器中，在不同设备之间转移请使用导出和导入。'
+    },
+    ko:{
+      tagline:'동시에 몇 개를 진행했는지까지 남기는 작업 시간 기록',
+      placeholder:'작업 이름 (예: 철강 / 상세설계)',
+      add:'추가',
+      start:'시작', stop:'종료', resume:'재개',
+      empty:'작업을 추가해 주세요',
+      total:'합계',
+      clear:'전체 삭제', clearArm:'정말 삭제할까요?', cleared:'삭제했습니다',
+      copy:'복사', copied:'복사했습니다', copyFail:'복사하지 못했습니다',
+      mail:'메일', draft:'임시저장', send:'보내기', cancel:'취소',
+      client:'메일 앱',
+      toPlaceholder:'받는 사람 (보내기에만 사용)',
+      noteGmail:'브라우저에서 Gmail 작성 창이 열립니다. 열리는 순간 임시보관함에 저장됩니다. 보내기는 직접 누르셔야 합니다.',
+      noteClient:'기본 메일 앱의 작성 창이 열립니다. 이 페이지에서 발송되지 않습니다.',
+      exportBtn:'내보내기', importBtn:'가져오기',
+      exported:'내보냈습니다', imported:'가져왔습니다', importFail:'파일을 읽지 못했습니다',
+      sessions:function(n){ return n+'회'; },
+      running:'측정 중',
+      reportTitle:'작업 시간 기록',
+      subtotal:'소계', grand:'합계',
+      ply:function(n){ return '동시 '+n; },
+      legend:'',
+      mailSubject:'작업 시간 기록',
+      hint:'시작을 누르면 빨간색, 종료를 누르면 초록색이 됩니다. 여러 작업을 동시에 진행할 수 있으며, 시작한 시점에 몇 개가 돌아가고 있었는지(동시 개수)가 구간마다 기록됩니다. 초록색 작업은 재개를 누르면 이어서 측정되고 시간은 합산됩니다. 기록은 이 브라우저에만 저장됩니다. 기기 간 이동에는 내보내기와 가져오기를 사용하세요.'
+    }
+  };
+
+  var lang='en', L=T.en;
+  var tasks=[];
+  var armed=false, armTimer=null;
+  var mailMode='gmail';
+
+  /* ---------- storage ---------- */
+  function load(){
+    try{ var r=localStorage.getItem(KEY); if(r){ var p=JSON.parse(r); if(Array.isArray(p)) tasks=p; } }catch(e){}
+    var stored=null;
+    try{ stored=localStorage.getItem(LKEY); }catch(e){}
+    if(stored && T[stored]){ lang=stored; }
+    else{
+      var nav=((navigator.languages&&navigator.languages[0])||navigator.language||'en').toLowerCase();
+      if(nav.indexOf('ja')===0) lang='ja';
+      else if(nav.indexOf('zh')===0) lang='zh';
+      else if(nav.indexOf('ko')===0) lang='ko';
+      else lang='en';
+    }
+    try{ mailMode=localStorage.getItem(CKEY)||'gmail'; }catch(e){}
+    L=T[lang];
+  }
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(tasks)); }catch(e){}
+  }
+
+  /* ---------- helpers ---------- */
+  function pad(n){ return (n<10?'0':'')+n; }
+  function dur(ms){
+    if(!(ms>0)) ms=0;
+    var s=Math.floor(ms/1000);
+    return Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60);
+  }
+  function clock(ms){
+    var d=new Date(ms);
+    return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  }
+  function dateStr(ms){
+    var d=new Date(ms);
+    if(lang==='ja'){
+      var w=['日','月','火','水','木','金','土'][d.getDay()];
+      return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日('+w+')';
+    }
+    if(lang==='zh'){
+      var wz=['日','一','二','三','四','五','六'][d.getDay()];
+      return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日（周'+wz+'）';
+    }
+    if(lang==='ko'){
+      var wk=['일','월','화','수','목','금','토'][d.getDay()];
+      return d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 ('+wk+')';
+    }
+    var wd=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()];
+    var mo=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+    return wd+', '+d.getDate()+' '+mo+' '+d.getFullYear();
+  }
+  function isoDate(ms){
+    var d=new Date(ms);
+    return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  }
+  function isRunning(t){
+    for(var i=0;i<t.sessions.length;i++) if(t.sessions[i].e===null) return true;
+    return false;
+  }
+  function elapsed(t,now){
+    var sum=0;
+    for(var i=0;i<t.sessions.length;i++){
+      var s=t.sessions[i];
+      sum += (s.e===null?now:s.e) - s.s;
+    }
+    return sum;
+  }
+  function runningCount(){
+    var n=0;
+    for(var i=0;i<tasks.length;i++) if(isRunning(tasks[i])) n++;
+    return n;
+  }
+  function baseDate(){
+    for(var i=0;i<tasks.length;i++){ if(tasks[i].sessions && tasks[i].sessions.length) return tasks[i].sessions[0].s; }
+    return Date.now();
+  }
+
+  /* ---------- actions ---------- */
+  function addTask(name){
+    name=(name||'').trim();
+    if(!name) return;
+    tasks.push({ id:Date.now()+'-'+Math.random().toString(36).slice(2,7), name:name, sessions:[] });
+    save(); render();
+  }
+  function toggle(id){
+    for(var i=0;i<tasks.length;i++){
+      if(tasks[i].id!==id) continue;
+      var t=tasks[i], open=null;
+      for(var j=0;j<t.sessions.length;j++) if(t.sessions[j].e===null) open=t.sessions[j];
+      if(open){ open.e=Date.now(); }
+      else{ t.sessions.push({ s:Date.now(), e:null, p:runningCount()+1 }); }
+      break;
+    }
+    save(); render();
+  }
+  function remove(id){
+    tasks=tasks.filter(function(t){ return t.id!==id; });
+    save(); render();
+  }
+
+  /* ---------- render ---------- */
+  var listEl=document.getElementById('list');
+  var emptyEl=document.getElementById('empty');
+  var totalEl=document.getElementById('total');
+
+  function paintChrome(){
+    document.documentElement.lang = lang;
+    document.getElementById('tagline').textContent=L.tagline;
+    document.getElementById('newtask').placeholder=L.placeholder;
+    document.getElementById('addbtn').textContent=L.add;
+    emptyEl.textContent=L.empty;
+    document.getElementById('totallabel').textContent=L.total;
+    document.getElementById('clearbtn').textContent=armed?L.clearArm:L.clear;
+    document.getElementById('copybtn').textContent=L.copy;
+    document.getElementById('mailbtn').textContent=L.mail;
+    document.getElementById('mp-client').textContent=L.client;
+    document.getElementById('mailto').placeholder=L.toPlaceholder;
+    document.getElementById('mp-draft').textContent=L.draft;
+    document.getElementById('mp-send').textContent=L.send;
+    document.getElementById('mp-cancel').textContent=L.cancel;
+    document.getElementById('exportbtn').textContent=L.exportBtn;
+    document.getElementById('importbtn').textContent=L.importBtn;
+    document.getElementById('hint').textContent=L.hint;
+    document.getElementById('today').textContent=dateStr(Date.now());
+    document.getElementById('lang').value=lang;
+    paintSeg();
+  }
+
+  function render(){
+    var now=Date.now();
+    listEl.innerHTML='';
+    emptyEl.style.display = tasks.length ? 'none' : 'block';
+    var total=0;
+
+    tasks.forEach(function(t){
+      if(!t || !Array.isArray(t.sessions)) return;
+      var run=isRunning(t), ms=elapsed(t,now);
+      total+=ms;
+
+      var li=document.createElement('li');
+      if(run) li.className='running';
+
+      var b=document.createElement('button');
+      b.className='toggle '+(run?'run':(t.sessions.length?'done':''));
+      b.textContent = run ? L.stop : (t.sessions.length ? L.resume : L.start);
+      b.onclick=function(){ toggle(t.id); };
+
+      var nm=document.createElement('div');
+      nm.className='name';
+      var title=document.createElement('div');
+      title.textContent=t.name;
+      nm.appendChild(title);
+      if(t.sessions.length){
+        var m=document.createElement('div');
+        m.className='meta';
+        m.textContent=L.sessions(t.sessions.length)+(run?' · '+L.running:'');
+        nm.appendChild(m);
+      }
+
+      var tm=document.createElement('div');
+      tm.className='time';
+      tm.textContent=dur(ms);
+
+      var x=document.createElement('button');
+      x.className='del'; x.textContent='×';
+      x.onclick=function(){ remove(t.id); };
+
+      li.appendChild(b); li.appendChild(nm); li.appendChild(tm); li.appendChild(x);
+      listEl.appendChild(li);
+    });
+
+    totalEl.textContent=dur(total);
+  }
+
+  /* ---------- report ---------- */
+  function report(){
+    var now=Date.now(), out=[], total=0, used=false;
+    out.push(L.reportTitle+'  '+dateStr(baseDate()));
+    out.push('');
+    tasks.forEach(function(t){
+      if(!t.sessions.length) return;
+      var sub=0;
+      out.push('■ '+t.name);
+      t.sessions.forEach(function(s){
+        var end = s.e===null ? now : s.e;
+        sub += end - s.s;
+        used=true;
+        out.push('    '+clock(s.s)+' - '+clock(end)+'   '+dur(end-s.s)+'   '+L.ply(s.p||1)+(s.e===null?' ('+L.running+')':''));
+      });
+      out.push('    '+L.subtotal+'  '+dur(sub));
+      out.push('');
+      total+=sub;
+    });
+    out.push(L.grand+'  '+dur(total));
+    if(used && L.legend){ out.push(''); out.push(L.legend); }
+    return out.join('\n');
+  }
+
+  function toast(msg){
+    var el=document.getElementById('toast');
+    el.textContent=msg; el.classList.add('show');
+    setTimeout(function(){ el.classList.remove('show'); },1600);
+  }
+
+  /* ---------- export / import ---------- */
+  function exportJson(){
+    var blob=new Blob([JSON.stringify({ app:'ply', version:1, tasks:tasks }, null, 2)], {type:'application/json'});
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    a.href=url; a.download='ply-'+isoDate(Date.now())+'.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); },1000);
+    toast(L.exported);
+  }
+  function importJson(file){
+    var fr=new FileReader();
+    fr.onload=function(){
+      var data=null;
+      try{ data=JSON.parse(String(fr.result)); }catch(e){}
+      var inc = data && Array.isArray(data.tasks) ? data.tasks : (Array.isArray(data) ? data : null);
+      if(!inc){ toast(L.importFail); return; }
+      var byId={};
+      tasks.forEach(function(t){ byId[t.id]=t; });
+      inc.forEach(function(it){
+        if(!it || !Array.isArray(it.sessions)) return;
+        var cur=byId[it.id];
+        if(!cur){ tasks.push(it); byId[it.id]=it; return; }
+        var seen={};
+        cur.sessions.forEach(function(s){ seen[s.s]=true; });
+        it.sessions.forEach(function(s){ if(!seen[s.s]) cur.sessions.push(s); });
+        cur.sessions.sort(function(a,b){ return a.s-b.s; });
+      });
+      save(); render(); toast(L.imported);
+    };
+    fr.onerror=function(){ toast(L.importFail); };
+    fr.readAsText(file);
+  }
+
+  /* ---------- mail ---------- */
+  var panel=document.getElementById('mailpanel');
+  var toInput=document.getElementById('mailto');
+  var sendBtn=document.getElementById('mp-send');
+  var segBtns=document.getElementById('mp-seg').getElementsByTagName('button');
+
+  function paintSeg(){
+    for(var i=0;i<segBtns.length;i++){
+      segBtns[i].className = (segBtns[i].getAttribute('data-mode')===mailMode) ? 'on' : '';
+    }
+    document.getElementById('mp-note').textContent = (mailMode==='gmail') ? L.noteGmail : L.noteClient;
+  }
+  function syncSend(){
+    if(toInput.value.trim()) sendBtn.removeAttribute('disabled');
+    else sendBtn.setAttribute('disabled','disabled');
+  }
+  function closePanel(){ panel.classList.remove('open'); }
+  function openMail(to){
+    var subj=L.mailSubject+' '+isoDate(baseDate());
+    var url;
+    if(mailMode==='gmail'){
+      url='https://mail.google.com/mail/?view=cm&fs=1&tf=1'+
+          (to ? '&to='+encodeURIComponent(to) : '')+
+          '&su='+encodeURIComponent(subj)+
+          '&body='+encodeURIComponent(report());
+    }else{
+      url='mailto:'+encodeURIComponent(to||'')+
+          '?subject='+encodeURIComponent(subj)+
+          '&body='+encodeURIComponent(report());
+    }
+    window.open(url,'_blank');
+    closePanel();
+  }
+
+  /* ---------- wiring ---------- */
+  document.getElementById('addbtn').onclick=function(){
+    var i=document.getElementById('newtask');
+    addTask(i.value); i.value=''; i.focus();
+  };
+  document.getElementById('newtask').onkeydown=function(e){
+    if(e.key==='Enter'){ addTask(this.value); this.value=''; }
+  };
+
+  document.getElementById('lang').onchange=function(){
+    if(!T[this.value]) return;
+    lang=this.value; L=T[lang];
+    try{ localStorage.setItem(LKEY, lang); }catch(e){}
+    paintChrome(); render();
+  };
+
+  for(var si=0; si<segBtns.length; si++){
+    segBtns[si].onclick=(function(b){ return function(){
+      mailMode=b.getAttribute('data-mode');
+      try{ localStorage.setItem(CKEY, mailMode); }catch(e){}
+      paintSeg();
+    };})(segBtns[si]);
+  }
+
+  document.getElementById('copybtn').onclick=function(){
+    var txt=report();
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ toast(L.copied); },function(){ fallback(txt); });
+    } else { fallback(txt); }
+  };
+  function fallback(txt){
+    var ta=document.createElement('textarea');
+    ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast(L.copied); }catch(e){ toast(L.copyFail); }
+    document.body.removeChild(ta);
+  }
+
+  document.getElementById('mailbtn').onclick=function(){
+    if(panel.classList.contains('open')){ closePanel(); return; }
+    panel.classList.add('open'); syncSend();
+  };
+  toInput.oninput=function(){
+    syncSend();
+    try{ localStorage.setItem(MKEY, toInput.value.trim()); }catch(e){}
+  };
+  document.getElementById('mp-draft').onclick=function(){ openMail(''); };
+  sendBtn.onclick=function(){ var v=toInput.value.trim(); if(v) openMail(v); };
+  document.getElementById('mp-cancel').onclick=closePanel;
+
+  document.getElementById('exportbtn').onclick=exportJson;
+  document.getElementById('importbtn').onclick=function(){ document.getElementById('importfile').click(); };
+  document.getElementById('importfile').onchange=function(){
+    if(this.files && this.files[0]) importJson(this.files[0]);
+    this.value='';
+  };
+
+  var clearBtn=document.getElementById('clearbtn');
+  clearBtn.onclick=function(){
+    if(!armed){
+      armed=true; clearBtn.textContent=L.clearArm; clearBtn.classList.add('armed');
+      armTimer=setTimeout(function(){ armed=false; clearBtn.textContent=L.clear; clearBtn.classList.remove('armed'); },3000);
+      return;
+    }
+    clearTimeout(armTimer); armed=false;
+    clearBtn.textContent=L.clear; clearBtn.classList.remove('armed');
+    tasks=[]; save(); render(); toast(L.cleared);
+  };
+
+  /* ---------- go ---------- */
+  load();
+  try{ toInput.value=localStorage.getItem(MKEY)||''; }catch(e){}
+  paintChrome();
+  syncSend();
+  render();
+  setInterval(render,1000);
+})();
+</script>
+</body>
+</html>
