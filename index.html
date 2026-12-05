@@ -13,6 +13,10 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
+
+<!-- Read only when this page is published as a Claude artifact; ignored everywhere else. -->
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["menu-bar"]}</script>
+
 <style>
   :root{
     --bg:#15171b; --panel:#1d2026; --panel2:#23272e; --line:#2e333c;
@@ -34,6 +38,8 @@
   h1{font-size:17px;font-weight:600;letter-spacing:.06em}
   .tag{font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .hmeta{text-align:right;flex:none;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1.5}
+  .sync{display:none;color:var(--done)}
+  .sync.on{display:block}
   .lang{display:block;margin-top:3px}
   .lang select{
     background:var(--panel2);border:1px solid var(--line);color:var(--mut);
@@ -102,8 +108,8 @@
   .extra{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
   .extra button{background:none;border:1px dashed var(--line);color:var(--mut);padding:7px 12px;font-size:12px}
   .extra button:hover{color:var(--fg);border-color:var(--dim)}
+  .extra button.hidden{display:none}
   .hint{margin-top:14px;font-size:11px;color:var(--dim);line-height:1.75}
-  .hint a{color:var(--mut)}
   .toast{
     position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(10px);
     background:var(--done);color:#fff;padding:9px 18px;border-radius:20px;font-size:13px;
@@ -134,6 +140,7 @@
     </div>
     <span class="hmeta">
       <span id="today"></span>
+      <span class="sync" id="sync"></span>
       <span class="lang">
         <select id="lang" aria-label="Language">
           <option value="en">English</option>
@@ -179,6 +186,8 @@
   <div class="extra">
     <button id="exportbtn"></button>
     <button id="importbtn"></button>
+    <button id="installbtn" class="hidden"></button>
+    <button id="traybtn" class="hidden"></button>
     <input type="file" id="importfile" accept="application/json,.json" style="display:none">
   </div>
 
@@ -202,7 +211,7 @@
   var T={
     en:{
       tagline:'a work log that records how many tasks ran at once',
-      placeholder:'Task name (e.g. Steel / detailed design)',
+      placeholder:'Task name (e.g. Detailed design / implementation)',
       add:'Add',
       start:'Start', stop:'Stop', resume:'Resume',
       empty:'Add a task to begin',
@@ -223,11 +232,13 @@
       ply:function(n){ return n+'-ply'; },
       legend:'ply = tasks running at the same time',
       mailSubject:'Work log',
+      synced:'synced',
+      install:'Install as desktop app', openApp:'Open desktop app', menubar:'Show in menu bar',
       hint:'Press Start and the button turns red; press Stop and it turns green. Run several tasks at once — the ply, the number running at that moment, is recorded with each interval. A green task resumes where it left off and the time is added up. Everything is kept in this browser only; use Export and Import to move it between devices.'
     },
     ja:{
       tagline:'n-ply の作業記録',
-      placeholder:'タスク名（例: 鉄 / 詳細設計）',
+      placeholder:'タスク名（例: 詳細設計 / 実装）',
       add:'追加',
       start:'開始', stop:'終了', resume:'再開',
       empty:'タスクを追加してください',
@@ -248,11 +259,13 @@
       ply:function(n){ return '並行'+n; },
       legend:'',
       mailSubject:'作業時間記録',
+      synced:'同期オン',
+      install:'デスクトップアプリとして入れる', openApp:'デスクトップアプリで開く', menubar:'メニューバーに表示',
       hint:'開始を押すと赤、終了を押すと緑。複数タスクを同時に走らせられます。そのとき何本走っていたか（ply）が、区間ごとに記録されます。緑のタスクは「再開」で続きを計測し、時間は合算されます。記録はこのブラウザの中だけに保存されます。端末間で移すときは書き出しと読み込みを使ってください。'
     },
     zh:{
       tagline:'记录同时进行了几项任务的工时记录',
-      placeholder:'任务名称（例：钢铁 / 详细设计）',
+      placeholder:'任务名称（例：详细设计 / 实现）',
       add:'添加',
       start:'开始', stop:'结束', resume:'继续',
       empty:'请先添加任务',
@@ -273,11 +286,13 @@
       ply:function(n){ return '并行'+n; },
       legend:'',
       mailSubject:'工时记录',
+      synced:'已同步',
+      install:'安装为桌面应用', openApp:'打开桌面应用', menubar:'显示在菜单栏',
       hint:'按"开始"变红，按"结束"变绿。可以同时运行多个任务，开始时正在运行的任务数（并行数）会随每个区间一起记录。绿色任务按"继续"可接着计时，时间会累加。记录仅保存在本浏览器中，在不同设备之间转移请使用导出和导入。'
     },
     ko:{
       tagline:'동시에 몇 개를 진행했는지까지 남기는 작업 시간 기록',
-      placeholder:'작업 이름 (예: 철강 / 상세설계)',
+      placeholder:'작업 이름 (예: 상세설계 / 구현)',
       add:'추가',
       start:'시작', stop:'종료', resume:'재개',
       empty:'작업을 추가해 주세요',
@@ -298,6 +313,8 @@
       ply:function(n){ return '동시 '+n; },
       legend:'',
       mailSubject:'작업 시간 기록',
+      synced:'동기화됨',
+      install:'데스크톱 앱으로 설치', openApp:'데스크톱 앱 열기', menubar:'메뉴 막대에 표시',
       hint:'시작을 누르면 빨간색, 종료를 누르면 초록색이 됩니다. 여러 작업을 동시에 진행할 수 있으며, 시작한 시점에 몇 개가 돌아가고 있었는지(동시 개수)가 구간마다 기록됩니다. 초록색 작업은 재개를 누르면 이어서 측정되고 시간은 합산됩니다. 기록은 이 브라우저에만 저장됩니다. 기기 간 이동에는 내보내기와 가져오기를 사용하세요.'
     }
   };
@@ -312,14 +329,7 @@
     try{ var r=localStorage.getItem(KEY); if(r){ var p=JSON.parse(r); if(Array.isArray(p)) tasks=p; } }catch(e){}
     var stored=null;
     try{ stored=localStorage.getItem(LKEY); }catch(e){}
-    if(stored && T[stored]){ lang=stored; }
-    else{
-      var nav=((navigator.languages&&navigator.languages[0])||navigator.language||'en').toLowerCase();
-      if(nav.indexOf('ja')===0) lang='ja';
-      else if(nav.indexOf('zh')===0) lang='zh';
-      else if(nav.indexOf('ko')===0) lang='ko';
-      else lang='en';
-    }
+    lang = (stored && T[stored]) ? stored : 'en';
     try{ mailMode=localStorage.getItem(CKEY)||'gmail'; }catch(e){}
     L=T[lang];
   }
@@ -382,12 +392,22 @@
     return Date.now();
   }
 
-  /* ---------- actions ---------- */
+  /* ---------- state changes ----------
+     Every change goes through commit(): save locally, repaint, and — when the
+     optional Claude block below is active — push to the shared store and
+     refresh the menu bar item.                                              */
+  var onCommit=null;
+
+  function commit(){
+    save();
+    render();
+    if(onCommit) try{ onCommit(); }catch(e){}
+  }
   function addTask(name){
     name=(name||'').trim();
     if(!name) return;
     tasks.push({ id:Date.now()+'-'+Math.random().toString(36).slice(2,7), name:name, sessions:[] });
-    save(); render();
+    commit();
   }
   function toggle(id){
     for(var i=0;i<tasks.length;i++){
@@ -398,11 +418,11 @@
       else{ t.sessions.push({ s:Date.now(), e:null, p:runningCount()+1 }); }
       break;
     }
-    save(); render();
+    commit();
   }
   function remove(id){
     tasks=tasks.filter(function(t){ return t.id!==id; });
-    save(); render();
+    commit();
   }
 
   /* ---------- render ---------- */
@@ -427,8 +447,11 @@
     document.getElementById('mp-cancel').textContent=L.cancel;
     document.getElementById('exportbtn').textContent=L.exportBtn;
     document.getElementById('importbtn').textContent=L.importBtn;
+    document.getElementById('traybtn').textContent=L.menubar;
     document.getElementById('hint').textContent=L.hint;
     document.getElementById('today').textContent=dateStr(Date.now());
+    var sy=document.getElementById('sync');
+    if(sy.classList.contains('on')) sy.textContent=L.synced;
     document.getElementById('lang').value=lang;
     paintSeg();
   }
@@ -509,12 +532,20 @@
     setTimeout(function(){ el.classList.remove('show'); },1600);
   }
 
-  /* ---------- export / import ---------- */
+  /* ---------- export / import ----------
+     saveFile stays null in an ordinary browser, where a plain download link
+     works. The optional Claude block sets it, because an artifact has to hand
+     the file over through its own save call.                                 */
+  var saveFile=null;
+
   function exportJson(){
-    var blob=new Blob([JSON.stringify({ app:'ply', version:1, tasks:tasks }, null, 2)], {type:'application/json'});
+    var text=JSON.stringify({ app:'ply', version:1, tasks:tasks }, null, 2);
+    var name='ply-'+isoDate(Date.now())+'.json';
+    if(saveFile){ saveFile(name, text); return; }
+    var blob=new Blob([text], {type:'application/json'});
     var url=URL.createObjectURL(blob);
     var a=document.createElement('a');
-    a.href=url; a.download='ply-'+isoDate(Date.now())+'.json';
+    a.href=url; a.download=name;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function(){ URL.revokeObjectURL(url); },1000);
     toast(L.exported);
@@ -537,7 +568,7 @@
         it.sessions.forEach(function(s){ if(!seen[s.s]) cur.sessions.push(s); });
         cur.sessions.sort(function(a,b){ return a.s-b.s; });
       });
-      save(); render(); toast(L.imported);
+      commit(); toast(L.imported);
     };
     fr.onerror=function(){ toast(L.importFail); };
     fr.readAsText(file);
@@ -591,6 +622,7 @@
     lang=this.value; L=T[lang];
     try{ localStorage.setItem(LKEY, lang); }catch(e){}
     paintChrome(); render();
+    if(onCommit) try{ onCommit(); }catch(e){}
   };
 
   for(var si=0; si<segBtns.length; si++){
@@ -643,8 +675,192 @@
     }
     clearTimeout(armTimer); armed=false;
     clearBtn.textContent=L.clear; clearBtn.classList.remove('armed');
-    tasks=[]; save(); render(); toast(L.cleared);
+    tasks=[]; commit(); toast(L.cleared);
   };
+
+  /* ================================================================== *
+   * OPTIONAL — Claude artifact integration.
+   *
+   * This block does nothing in an ordinary browser, and nothing when the
+   * page is served from GitHub Pages or a file. It activates only when the
+   * page has been published as a Claude artifact with the `db`, `user` and
+   * `desktop` capabilities declared, where it adds:
+   *
+   *   - sync of the log across that one person's devices
+   *   - an "install as desktop app" button
+   *   - a menu bar / tray item showing the running timer
+   *
+   * The whole block can be deleted without touching anything else; the app
+   * is complete without it.
+   * ================================================================== */
+  (function claudeIntegration(){
+    var api = (typeof window!=='undefined') ? window.claude : null;
+    if(!api || typeof api.use!=='function') return;
+
+    /* ---- handing a file to the viewer ----
+       An artifact cannot save through a download link, so hide Export until
+       the capability answers, then route the save through it.               */
+    var exportBtn=document.getElementById('exportbtn');
+    exportBtn.classList.add('hidden');
+    api.use('downloads').then(function(dl){
+      if(!dl || typeof dl.save!=='function') return;
+      saveFile=function(name,text){
+        try{
+          dl.save({ filename:name, data:text }).then(function(){ toast(L.exported); },function(){});
+        }catch(e){}
+      };
+      exportBtn.classList.remove('hidden');
+    },function(){});
+
+    /* ---- shared store ---- */
+    var ref=null, gotFirst=false, lastSent=null, wTimer=null;
+
+    function unwrap(x){
+      if(x==null) return null;
+      if(typeof x.data==='function'){ try{ return x.data(); }catch(e){ return null; } }
+      if(x.data && typeof x.data==='object' && !Array.isArray(x.data)) return x.data;
+      return x;
+    }
+    function push(){
+      if(!ref) return;
+      var json=JSON.stringify(tasks);
+      if(json===lastSent) return;
+      lastSent=json;
+      clearTimeout(wTimer);
+      wTimer=setTimeout(function(){
+        try{ ref.set({ tasks:JSON.parse(json), at:Date.now() }); }catch(e){}
+      },300);
+    }
+    function pull(d){
+      var rt = (d && Array.isArray(d.tasks)) ? d.tasks : null;
+      if(!gotFirst){
+        gotFirst=true;
+        if(!rt || !rt.length){ if(tasks.length){ lastSent=null; push(); } return; }
+      }
+      if(!rt) return;
+      var json=JSON.stringify(rt);
+      if(json===JSON.stringify(tasks)) return;
+      tasks=rt; lastSent=json; save(); render(); updateTray();
+    }
+
+    api.use('db').then(function(db){
+      if(!db) return;
+      try{ ref=db.doc('state/tasks'); }catch(e){ ref=null; }
+      if(!ref) return;
+      var sy=document.getElementById('sync');
+      sy.textContent=L.synced; sy.classList.add('on');
+      try{ ref.get().then(function(s){ pull(unwrap(s)); },function(){ gotFirst=true; }); }
+      catch(e){ gotFirst=true; }
+      try{
+        if(typeof ref.onSnapshot==='function'){
+          ref.onSnapshot(function(s){ pull(unwrap(s)); });
+        }else{
+          setInterval(function(){
+            try{ ref.get().then(function(s){ pull(unwrap(s)); },function(){}); }catch(e){}
+          },20000);
+        }
+      }catch(e){}
+    },function(){});
+
+    /* ---- desktop app ---- */
+    var dt=null, trayOn=false, trayTimer=null;
+
+    function dockIcon(){
+      var S=256, c=document.createElement('canvas'); c.width=c.height=S;
+      var g=c.getContext('2d'), cx=S/2, cy=S/2+7, r=75;
+      g.fillStyle='#1d2026';
+      g.beginPath();
+      if(g.roundRect) g.roundRect(0,0,S,S,56); else g.rect(0,0,S,S);
+      g.fill();
+      g.fillStyle='#e0e4ea';
+      g.beginPath();
+      if(g.roundRect) g.roundRect(cx-17,cy-r-31,34,22,7); else g.rect(cx-17,cy-r-31,34,22);
+      g.fill();
+      g.strokeStyle='#e0e4ea'; g.lineWidth=13;
+      g.beginPath(); g.arc(cx,cy,r,0,Math.PI*2); g.stroke();
+      g.fillStyle='#d5503f';
+      g.beginPath(); g.arc(cx,cy-r+23,6.5,0,Math.PI*2); g.fill();
+      g.strokeStyle='#2f9e63'; g.lineWidth=12; g.lineCap='round';
+      g.beginPath(); g.moveTo(cx,cy); g.lineTo(cx+37,cy-37); g.stroke();
+      g.fillStyle='#2f9e63';
+      g.beginPath(); g.arc(cx,cy,8.5,0,Math.PI*2); g.fill();
+      return c.toDataURL('image/png');
+    }
+    function trayIcon(){
+      var S=36, c=document.createElement('canvas'); c.width=c.height=S;
+      var g=c.getContext('2d'), cx=S/2, cy=S/2+1.5, r=11.5;
+      g.strokeStyle='#000'; g.fillStyle='#000';
+      g.lineWidth=3;
+      g.beginPath(); g.arc(cx,cy,r,0,Math.PI*2); g.stroke();
+      g.lineWidth=3.4; g.lineCap='round';
+      g.beginPath(); g.moveTo(cx,cy); g.lineTo(cx,cy-6.5); g.stroke();
+      g.beginPath(); g.moveTo(cx,cy); g.lineTo(cx+5,cy+1.5); g.stroke();
+      g.fillRect(cx-4,cy-r-5.5,8,4);
+      return c.toDataURL('image/png');
+    }
+    function updateTray(){
+      if(!trayOn || !dt || !dt.tray) return;
+      var now=Date.now(), running=[];
+      tasks.forEach(function(t){ if(isRunning(t)) running.push(t); });
+      var title='';
+      if(running.length===1) title=dur(elapsed(running[0],now));
+      else if(running.length>1) title=running.length+' · '+dur(elapsed(running[0],now));
+      var items=[];
+      tasks.forEach(function(t){
+        items.push({
+          label:(isRunning(t)?'■ ':'▶ ')+t.name+'   '+dur(elapsed(t,now)),
+          click:function(){ toggle(t.id); }
+        });
+      });
+      if(items.length) items.push({ type:'separator' });
+      items.push({ label:'ply', click:function(){ try{ dt.window.show(); }catch(e){} } });
+      try{ dt.tray.set({ icon:trayIcon(), title:title, toolTip:'ply', menu:items }).catch(function(){}); }catch(e){}
+    }
+    function enableTray(){
+      trayOn=true; updateTray();
+      if(trayTimer) clearInterval(trayTimer);
+      trayTimer=setInterval(function(){ if(runningCount()) updateTray(); },10000);
+    }
+    function offerInstall(){
+      var btn=document.getElementById('installbtn');
+      function paint(st){
+        if(st==='opened'||st==='cancelled') return;
+        if(st==='installed' && dt.install.open){
+          btn.classList.remove('hidden'); btn.textContent=L.openApp;
+          btn.onclick=function(){ dt.install.open().then(paint,function(){}); };
+        }else if(st==='available'){
+          btn.classList.remove('hidden'); btn.textContent=L.install;
+          btn.onclick=function(){ dt.install.request().then(paint,function(){}); };
+        }else{
+          btn.classList.add('hidden');
+        }
+      }
+      try{ dt.install.state().then(paint,function(){}); }catch(e){}
+    }
+
+    api.use('desktop').then(function(d){
+      if(!d) return;
+      dt=d;
+      if(!d.window || !d.tray){ if(d.install) offerInstall(); return; }
+      try{ d.app.dock.setIcon(dockIcon()).catch(function(){}); }catch(e){}
+      try{ d.window.setOptions({ width:430, height:640, minWidth:330, minHeight:400 }).catch(function(){}); }catch(e){}
+      try{
+        d.permissions.state('menu-bar').then(function(s){
+          if(s==='granted'){ enableTray(); return; }
+          if(s!=='prompt') return;
+          var b=document.getElementById('traybtn');
+          b.classList.remove('hidden');
+          b.onclick=function(){
+            d.permissions.request(['menu-bar']).then(function(m){
+              if(m && m['menu-bar']==='granted'){ b.classList.add('hidden'); enableTray(); }
+            },function(){});
+          };
+        },function(){});
+      }catch(e){}
+    },function(){});
+
+    onCommit=function(){ push(); updateTray(); };
+  })();
 
   /* ---------- go ---------- */
   load();

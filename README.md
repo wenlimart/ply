@@ -18,12 +18,12 @@ daily summary, so the hours stay comparable afterwards.
 ```
 Work log  Sat, 5 Dec 2026
 
-■ Steel / detailed design
+■ Detailed design
     09:00:12 - 10:31:40   1:31:28   2-ply
     13:02:05 - 14:00:00   0:57:55   1-ply
     Subtotal  2:29:23
 
-■ Handover / procedures
+■ Procedure docs
     10:35:00 - 11:20:00   0:45:00   2-ply
     Subtotal  0:45:00
 
@@ -72,7 +72,7 @@ ends in a sent message is a day that is actually recorded.
 
 Open the page. There is nothing to sign up for.
 
-- **Hosted:** https://wenlimart.github.io/ply/
+- **Hosted:** https://OWNER.github.io/ply/ *(replace with your Pages URL)*
 - **Local:** download `index.html`, `manifest.json` and the two icons into one
   folder and open `index.html`. It works from the file system too, though
   installing to a home screen needs it served over https.
@@ -116,7 +116,7 @@ Export format:
   "tasks": [
     {
       "id": "1765000000000-a1b2c",
-      "name": "Steel / detailed design",
+      "name": "Detailed design",
       "sessions": [
         { "s": 1765000000000, "e": 1765005488000, "p": 2 }
       ]
@@ -128,6 +128,23 @@ Export format:
 `s` is the start and `e` the end, both epoch milliseconds (`e` is `null` while
 running). **`p` is the ply** — how many tasks were running when the interval
 began.
+
+## Optional: sync, as a Claude artifact
+
+`index.html` carries one optional block, clearly marked near the bottom of the
+script, that does nothing in an ordinary browser. Publish the same file as a
+[Claude](https://claude.ai) artifact with the `db`, `user` and `desktop`
+capabilities declared, and it adds three things for that one person:
+
+- the log syncs across their own devices — start on a desktop, stop on a phone
+- a button to install it as a desktop app, with its own window and icon
+- a menu bar / tray item showing the running timer, with start and stop in it
+
+Each person publishes their own artifact, so each log stays private to its
+owner; nothing is shared and there is no server to run. The quickest way is to
+hand the file to Claude and ask for exactly that. Delete the block if you don't
+want it — the app is complete without it, and that is how it runs on GitHub
+Pages.
 
 ## Hacking on it
 
@@ -182,6 +199,11 @@ it, is the ply: a timer that drops it becomes one of the many.
 できることは英語版と同じです。複数同時計測、区間ごとの並行本数の記録、
 中断と再開の合算、クリップボードへのコピー、Gmailまたはメールソフトの作成画面を開く、
 JSONでの書き出しと読み込み。
+
+同じ `index.html` を Claude のアーティファクトとして公開し、`db` / `user` / `desktop` を
+有効にすると、端末間の同期、デスクトップアプリ化、メニューバーへの常駐が加わります。
+該当のコードはスクリプト末尾にまとめてあり、通常のブラウザでは何もしません。
+一人ひとりが自分のアーティファクトを持てば記録は分かれるので、共有の設定も管理も不要です。
 
 スマホは、Safari（iPhone）またはChrome（Android）で開いて「ホーム画面に追加」すると、
 アイコン付きの全画面アプリとして立ち上がります。経過時間は時刻の差分で計算しているので、
