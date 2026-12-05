@@ -232,7 +232,7 @@
       ply:function(n){ return n+'-ply'; },
       legend:'ply = tasks running at the same time',
       mailSubject:'Work log',
-      synced:'synced',
+      synced:'synced', syncOff:'sync unavailable',
       install:'Install as desktop app', openApp:'Open desktop app', menubar:'Show in menu bar',
       hint:'Press Start and the button turns red; press Stop and it turns green. Run several tasks at once — the ply, the number running at that moment, is recorded with each interval. A green task resumes where it left off and the time is added up. Everything is kept in this browser only; use Export and Import to move it between devices.'
     },
@@ -259,7 +259,7 @@
       ply:function(n){ return '並行'+n; },
       legend:'',
       mailSubject:'作業時間記録',
-      synced:'同期オン',
+      synced:'同期オン', syncOff:'同期できません',
       install:'デスクトップアプリとして入れる', openApp:'デスクトップアプリで開く', menubar:'メニューバーに表示',
       hint:'開始を押すと赤、終了を押すと緑。複数タスクを同時に走らせられます。そのとき何本走っていたか（ply）が、区間ごとに記録されます。緑のタスクは「再開」で続きを計測し、時間は合算されます。記録はこのブラウザの中だけに保存されます。端末間で移すときは書き出しと読み込みを使ってください。'
     },
@@ -286,7 +286,7 @@
       ply:function(n){ return '并行'+n; },
       legend:'',
       mailSubject:'工时记录',
-      synced:'已同步',
+      synced:'已同步', syncOff:'无法同步',
       install:'安装为桌面应用', openApp:'打开桌面应用', menubar:'显示在菜单栏',
       hint:'按"开始"变红，按"结束"变绿。可以同时运行多个任务，开始时正在运行的任务数（并行数）会随每个区间一起记录。绿色任务按"继续"可接着计时，时间会累加。记录仅保存在本浏览器中，在不同设备之间转移请使用导出和导入。'
     },
@@ -313,7 +313,7 @@
       ply:function(n){ return '동시 '+n; },
       legend:'',
       mailSubject:'작업 시간 기록',
-      synced:'동기화됨',
+      synced:'동기화됨', syncOff:'동기화 불가',
       install:'데스크톱 앱으로 설치', openApp:'데스크톱 앱 열기', menubar:'메뉴 막대에 표시',
       hint:'시작을 누르면 빨간색, 종료를 누르면 초록색이 됩니다. 여러 작업을 동시에 진행할 수 있으며, 시작한 시점에 몇 개가 돌아가고 있었는지(동시 개수)가 구간마다 기록됩니다. 초록색 작업은 재개를 누르면 이어서 측정되고 시간은 합산됩니다. 기록은 이 브라우저에만 저장됩니다. 기기 간 이동에는 내보내기와 가져오기를 사용하세요.'
     }
@@ -712,8 +712,25 @@
       exportBtn.classList.remove('hidden');
     },function(){});
 
-    /* ---- shared store ---- */
+    /* ---- shared store ----
+       Two rules keep a tap on one device from being undone by the other:
+       while a local change is still on its way out we ignore what arrives,
+       and if a write is refused we stop taking updates altogether rather
+       than let the page overwrite work it cannot save.                     */
     var ref=null, gotFirst=false, lastSent=null, wTimer=null;
+    var pendingUntil=0, writable=true;
+
+    function syncLabel(state){
+      var sy=document.getElementById('sync');
+      if(state==='on'){ sy.textContent=L.synced; sy.classList.add('on'); }
+      else if(state==='off'){ sy.textContent=L.syncOff; sy.classList.add('on'); }
+      else { sy.classList.remove('on'); }
+    }
+    function writeFailed(){
+      if(!writable) return;
+      writable=false; pendingUntil=0;
+      syncLabel('off');
+    }
 
     function unwrap(x){
       if(x==null) return null;
@@ -722,22 +739,32 @@
       return x;
     }
     function push(){
-      if(!ref) return;
+      if(!ref || !writable) return;
       var json=JSON.stringify(tasks);
       if(json===lastSent) return;
       lastSent=json;
+      pendingUntil=Date.now()+10000;
       clearTimeout(wTimer);
       wTimer=setTimeout(function(){
-        try{ ref.set({ tasks:JSON.parse(json), at:Date.now() }); }catch(e){}
+        var p=null;
+        try{ p=ref.set({ tasks:JSON.parse(json), at:Date.now() }); }
+        catch(e){ writeFailed(); return; }
+        if(p && typeof p.then==='function'){
+          p.then(function(){ pendingUntil=0; },function(){ writeFailed(); });
+        }else{
+          pendingUntil=0;
+        }
       },300);
     }
     function pull(d){
+      if(!writable) return;
       var rt = (d && Array.isArray(d.tasks)) ? d.tasks : null;
       if(!gotFirst){
         gotFirst=true;
         if(!rt || !rt.length){ if(tasks.length){ lastSent=null; push(); } return; }
       }
       if(!rt) return;
+      if(Date.now() < pendingUntil) return;
       var json=JSON.stringify(rt);
       if(json===JSON.stringify(tasks)) return;
       tasks=rt; lastSent=json; save(); render(); updateTray();
@@ -747,8 +774,7 @@
       if(!db) return;
       try{ ref=db.doc('state/tasks'); }catch(e){ ref=null; }
       if(!ref) return;
-      var sy=document.getElementById('sync');
-      sy.textContent=L.synced; sy.classList.add('on');
+      syncLabel('on');
       try{ ref.get().then(function(s){ pull(unwrap(s)); },function(){ gotFirst=true; }); }
       catch(e){ gotFirst=true; }
       try{
