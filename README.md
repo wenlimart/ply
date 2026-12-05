@@ -72,7 +72,7 @@ ends in a sent message is a day that is actually recorded.
 
 Open the page. There is nothing to sign up for.
 
-- **Hosted:** https://OWNER.github.io/ply/ *(replace with your Pages URL)*
+- **Hosted:** https://wenlimart.github.io/ply/
 - **Local:** download `index.html`, `manifest.json` and the two icons into one
   folder and open `index.html`. It works from the file system too, though
   installing to a home screen needs it served over https.
