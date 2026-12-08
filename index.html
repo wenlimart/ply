@@ -767,7 +767,10 @@
       if(Date.now() < pendingUntil) return;
       var json=JSON.stringify(rt);
       if(json===JSON.stringify(tasks)) return;
-      tasks=rt; lastSent=json; save(); render(); updateTray();
+      /* Take an own, mutable copy. What arrives from the store may be frozen,
+         and starting or stopping a task writes into it. */
+      tasks=JSON.parse(json);
+      lastSent=json; save(); render(); updateTray();
     }
 
     api.use('db').then(function(db){
